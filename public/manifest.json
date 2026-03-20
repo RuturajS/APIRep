@@ -1,0 +1,15 @@
+{
+    "manifest_version": 3,
+    "name": "APIReq+",
+    "version": "1.0.0",
+    "description": "Capture, replay, and analyze HTTP requests with AI assistance.",
+    "devtools_page": "src/devtools/index.html",
+    "permissions": [
+        "storage",
+        "activeTab",
+        "scripting"
+    ],
+    "host_permissions": [
+        "<all_urls>"
+    ]
+}
