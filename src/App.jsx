@@ -771,6 +771,7 @@ function App() {
     const [mainView, setMainView] = useState('history'); // 'history' | 'repeater'
     const [contextMenu, setContextMenu] = useState(null); // { x, y, req }
     const [showFooter, setShowFooter] = useState(true);
+    const [error, setError] = useState(null);
 
     // ── Repeater Tabs ──
     const tabCounter = useRef(1);
@@ -846,22 +847,34 @@ function App() {
         if (!currentTab) return;
 
         const tab = currentTab;
-        const headerMap = tab.editHeaders.reduce((acc, h) => {
-            if (h.name && h.name.trim()) acc[h.name.trim()] = h.value;
-            return acc;
-        }, {});
+        const trimmedUrl = (tab.editUrl || '').trim();
+        if (!trimmedUrl) {
+            setError('Please enter a URL');
+            setRepeaterTabs(prev => prev.map(t => t.id === tabId ? { ...t, isSending: false } : t));
+            return;
+        }
+
+        const headerMap = {};
+        tab.editHeaders.forEach(h => {
+            const name = (h.name || '').trim();
+            // Validate header name according to RFC 7230 (token characters only, no spaces or colons)
+            if (name && /^[!#$%&'*+-.^_`|~0-9a-zA-Z]+$/.test(name)) {
+                headerMap[name] = h.value || '';
+            }
+        });
 
         try {
+            const cleanMethod = (tab.editMethod || 'GET').trim().toUpperCase();
             const fetchOptions = {
-                method: tab.editMethod,
+                method: cleanMethod,
                 headers: headerMap,
             };
-            if (tab.editMethod !== 'GET' && tab.editMethod !== 'HEAD' && tab.editBody) {
+            if (cleanMethod !== 'GET' && cleanMethod !== 'HEAD' && tab.editBody) {
                 fetchOptions.body = tab.editBody;
             }
 
             const startTime = Date.now();
-            const res = await fetch(tab.editUrl, fetchOptions);
+            const res = await fetch(trimmedUrl, fetchOptions);
             const body = await res.text();
             const elapsed = Date.now() - startTime;
             const size = new Blob([body]).size;
@@ -876,8 +889,8 @@ function App() {
             // Record this in the global history list so it stays "retained"
             const histItem = {
                 id: makeid(),
-                method: tab.editMethod,
-                url: tab.editUrl,
+                method: cleanMethod,
+                url: trimmedUrl,
                 status: res.status,
                 time: elapsed,
                 requestHeaders: tab.editHeaders,
@@ -887,6 +900,7 @@ function App() {
             };
             setRequests(prev => [histItem, ...prev].slice(0, 500));
         } catch (err) {
+            setRepeaterTabs(prev => prev.map(t => t.id === tabId ? { ...t, isSending: false } : t));
             setError(err.message || String(err));
         }
 
@@ -998,7 +1012,16 @@ function App() {
     };
 
     return (
-        <div className="flex h-screen flex-col bg-[#f3f3f3] text-[#333] text-[11px] font-sans">
+        <div className="flex h-screen flex-col bg-[#f3f3f3] text-[#333] text-[11px] font-sans relative">
+            {error && (
+                <div className="absolute top-9 left-1/2 -translate-x-1/2 z-[1000] bg-red-50 border border-red-200 text-red-700 px-4 py-2 rounded shadow-lg flex items-center gap-3 animate-in fade-in slide-in-from-top-4 duration-300">
+                    <Ban className="h-4 w-4" />
+                    <span className="font-medium">{error}</span>
+                    <button onClick={() => setError(null)} className="ml-2 hover:bg-red-100 p-1 rounded transition-colors">
+                        <X className="h-3.5 w-3.5" />
+                    </button>
+                </div>
+            )}
             {/* ── Top-level toolbar ── */}
             <div className="flex h-7 items-center border-b border-[#ccc] bg-[#f3f3f3] px-1 shrink-0 gap-1.5 select-none">
                 <button onClick={() => { setRequests([]); setSelectedHistory(null); }} className="hover:bg-[#dadada] p-1 rounded" title="Clear History">
